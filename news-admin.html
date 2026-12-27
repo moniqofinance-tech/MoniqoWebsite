@@ -1,0 +1,322 @@
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width,initial-scale=1">
+
+		<title>Moniqo News Admin</title>
+
+		<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+		<link rel="stylesheet" href="style/Home.css">
+
+		<style>
+			.admin {
+				padding: 55px 0;
+				max-width: 850px
+			}
+
+			.admin h1 {
+				font-size: 42px
+			}
+
+			.admin-form {
+				display: grid;
+				gap: 13px;
+				border: 2px solid #171717;
+				padding: 24px;
+				margin: 25px 0
+			}
+
+			.admin-form label {
+				font-size: 11px;
+				font-weight: 800
+			}
+
+			.admin-form input,
+			.admin-form textarea {
+				width: 100%;
+				padding: 12px;
+				border: 2px solid #171717;
+				border-radius: 0;
+				font: 14px var(--body)
+			}
+
+			.admin-form textarea {
+				min-height: 90px
+			}
+
+			.admin-actions {
+				display: flex;
+				gap: 10px;
+				flex-wrap: wrap
+			}
+
+			.admin-list {
+				display: grid;
+				gap: 10px
+			}
+
+			.admin-item {
+				border: 2px solid #171717;
+				padding: 15px;
+				display: flex;
+				justify-content: space-between;
+				gap: 15px
+			}
+
+			.admin-item button {
+				border: 2px solid #171717;
+				background: white;
+				padding: 7px 10px;
+				font-weight: 800;
+				cursor: pointer
+			}
+
+			.status {
+				font-size: 12px;
+				color: #b54b16;
+				min-height: 20px
+			}
+		</style>
+	</head>
+
+	<body>
+		<header class="header">
+			<a class="brand" href="index.html">
+				<img src="Imgs/moniqo-logo.png" alt="">
+				<span>MONIQO</span>
+			</a>
+
+			<a class="plain-link" href="index.html">VIEW WEBSITE ↗</a>
+		</header>
+
+		<main class="wrap admin">
+			<div class="section-label">PRIVATE CONTENT MANAGEMENT</div>
+
+			<h1>
+				News <span style="color:var(--orange)">manager.</span>
+			</h1>
+
+			<p>
+				Publish news updates without editing the website. Keep your API address and admin token private.
+			</p>
+
+			<form id="config" class="admin-form">
+				<label>
+					Worker base URL
+					<input id="api" placeholder="https://moniqo-news.your-subdomain.workers.dev" required>
+				</label>
+
+				<label>
+					Admin token
+					<input id="token" type="password" placeholder="Your ADMIN_TOKEN secret" required>
+				</label>
+
+				<button class="button orange">CONNECT</button>
+			</form>
+
+			<p id="status" class="status" role="status"></p>
+
+			<form id="story" class="admin-form" hidden>
+				<input id="id" type="hidden">
+
+				<label>
+					Headline
+					<input id="title" required maxlength="120">
+				</label>
+
+				<label>
+					Date / display label
+					<input id="date" placeholder="November 2026">
+				</label>
+
+				<label>
+					Category
+					<input id="category" placeholder="COMMUNITY">
+				</label>
+
+				<label>
+					Short description
+					<textarea id="summary" required maxlength="500"></textarea>
+				</label>
+
+				<label>
+					Image URL (optional)
+					<input id="image" type="url" placeholder="https://...">
+				</label>
+
+				<label>
+					Story link (optional)
+					<input id="url" type="url" placeholder="https://...">
+				</label>
+
+				<label>
+					<input id="published" type="checkbox" checked style="width:auto">
+					Published
+				</label>
+
+				<div class="admin-actions">
+					<button class="button orange">SAVE STORY</button>
+					<button type="button" id="reset" class="button black">CLEAR</button>
+				</div>
+			</form>
+
+			<h2>Existing stories</h2>
+
+			<div id="items" class="admin-list"></div>
+		</main>
+
+		<script>
+			const $ = id => document.getElementById(id);
+
+			let base = "";
+			let token = "";
+			let stories = [];
+
+			const headers = () => ({
+				"Content-Type": "application/json",
+				"Authorization": "Bearer " + token
+			});
+
+			function status(t) {
+				$("status").textContent = t
+			}
+
+			async function api(path, opts = {}) {
+				const r = await fetch(base + path, {
+					...opts,
+					headers: {
+						...headers(),
+						...(opts.headers || {})
+					}
+				});
+
+				const d = await r.json();
+
+				if (!r.ok) throw Error(d.error || r.statusText);
+
+				return d
+			}
+
+			function clearForm() {
+				$("story").reset();
+				$("id").value = "";
+				$("published").checked = true
+			}
+
+			function render() {
+				const list = $("items");
+
+				list.innerHTML = "";
+
+				stories.forEach(s => {
+					const el = document.createElement("div");
+					el.className = "admin-item";
+
+					const title = document.createElement("strong");
+
+					title.textContent = s.title + (s.published === false ? " (unpublished)" : "");
+
+					const actions = document.createElement("div");
+
+					const edit = document.createElement("button");
+
+					edit.textContent = "EDIT";
+
+					edit.onclick = () => {
+						["id", "title", "date", "category", "summary", "image", "url"].forEach(k => {
+							$(k).value = s[k] || ""
+						});
+
+						$("published").checked = s.published !== false;
+						$("story").hidden = false;
+
+						window.scrollTo(0, 0)
+					};
+
+					const del = document.createElement("button");
+
+					del.textContent = "DELETE";
+
+					del.onclick = async () => {
+						if (!confirm("Delete this story?")) return;
+
+						try {
+							await api("/admin/news/" + encodeURIComponent(s.id), {
+								method: "DELETE"
+							});
+
+							await refresh();
+
+							status("Story deleted.")
+						} catch (e) {
+							status(e.message)
+						}
+					};
+
+					actions.append(edit, del);
+					el.append(title, actions);
+					list.append(el)
+				})
+			}
+
+			async function refresh() {
+				const d = await api("/admin/news");
+
+				stories = d.news || [];
+
+				render()
+			}
+
+			$("config").onsubmit = async e => {
+				e.preventDefault();
+
+				base = $("api").value.trim().replace(/\/$/, "");
+				token = $("token").value;
+
+				try {
+					await refresh();
+
+					$("story").hidden = false;
+
+					status("Connected. You can manage news now.")
+				} catch (e) {
+					status("Connection failed: " + e.message)
+				}
+			};
+
+			$("story").onsubmit = async e => {
+				e.preventDefault();
+
+				const item = {
+					id: $("id").value || undefined,
+					title: $("title").value.trim(),
+					date: $("date").value.trim(),
+					category: $("category").value.trim(),
+					summary: $("summary").value.trim(),
+					image: $("image").value.trim(),
+					url: $("url").value.trim(),
+					published: $("published").checked
+				};
+
+				try {
+					await api("/admin/news", {
+						method: "POST",
+						body: JSON.stringify(item)
+					});
+
+					clearForm();
+
+					await refresh();
+
+					status("Saved. The homepage news feed is updated.")
+				} catch (e) {
+					status("Save failed: " + e.message)
+				}
+			};
+
+			$("reset").onclick = clearForm;
+		</script>
+	</body>
+</html>
